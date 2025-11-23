@@ -53,6 +53,14 @@ contract RadioactiveAssetTrackerTest is Test {
         address indexed updatedBy,
         uint256 timestamp
     );
+
+    event ActivityLevelUpdated(
+        uint256 indexed tokenId,
+        uint256 oldActivityLevel,
+        uint256 newActivityLevel,
+        address indexed updatedBy,
+        uint256 timestamp
+    );
     
     event LocationUpdated(
         uint256 indexed tokenId,
@@ -349,15 +357,36 @@ contract RadioactiveAssetTrackerTest is Test {
         vm.prank(facility1);
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.ACTIVE_USE);
         
-        // Then mark as waste
+        // Then mark as waste using declareWaste
+        uint256 newActivity = ACTIVITY_LEVEL / 2;
         vm.prank(facility1);
-        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.WASTE);
+        tracker.declareWaste(tokenId, newActivity);
         
         IRadioactiveAssetTracker.RadioactiveAsset memory asset = tracker.getAsset(tokenId);
         assertEq(uint256(asset.status), uint256(IRadioactiveAssetTracker.AssetStatus.WASTE));
+        assertEq(asset.activityLevel, newActivity);
     }
 
-    function test_UpdateStatus_ToDisposed_OnlyRegulator() public {
+    function test_UpdateStatus_ToWaste_Reverts() public {
+        vm.prank(facility1);
+        uint256 tokenId = tracker.registerAsset(
+            facility1,
+            SERIAL_HASH,
+            ISOTOPE_TYPE,
+            ACTIVITY_LEVEL,
+            METADATA_URI
+        );
+        
+        vm.prank(facility1);
+        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.ACTIVE_USE);
+        
+        // Cannot use updateStatus for WASTE
+        vm.prank(facility1);
+        vm.expectRevert("RadioactiveAssetTracker: use declareWaste instead");
+        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.WASTE);
+    }
+
+    function test_UpdateStatus_ToDisposed_Regulator() public {
         vm.prank(facility1);
         uint256 tokenId = tracker.registerAsset(
             facility1,
@@ -371,9 +400,9 @@ contract RadioactiveAssetTrackerTest is Test {
         vm.prank(facility1);
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.ACTIVE_USE);
         vm.prank(facility1);
-        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.WASTE);
+        tracker.declareWaste(tokenId, ACTIVITY_LEVEL);
         
-        // Only regulator can dispose
+        // Regulator can dispose
         vm.prank(regulator);
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.DISPOSED);
         
@@ -381,7 +410,7 @@ contract RadioactiveAssetTrackerTest is Test {
         assertEq(uint256(asset.status), uint256(IRadioactiveAssetTracker.AssetStatus.DISPOSED));
     }
 
-    function test_UpdateStatus_ToDisposed_NotRegulator() public {
+    function test_UpdateStatus_ToDisposed_OwnerSuccess() public {
         vm.prank(facility1);
         uint256 tokenId = tracker.registerAsset(
             facility1,
@@ -394,11 +423,14 @@ contract RadioactiveAssetTrackerTest is Test {
         vm.prank(facility1);
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.ACTIVE_USE);
         vm.prank(facility1);
-        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.WASTE);
+        tracker.declareWaste(tokenId, ACTIVITY_LEVEL);
         
+        // Owner can now dispose
         vm.prank(facility1);
-        vm.expectRevert("RadioactiveAssetTracker: only regulator can dispose assets");
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.DISPOSED);
+        
+        IRadioactiveAssetTracker.RadioactiveAsset memory asset = tracker.getAsset(tokenId);
+        assertEq(uint256(asset.status), uint256(IRadioactiveAssetTracker.AssetStatus.DISPOSED));
     }
 
     function test_UpdateStatus_InvalidTransition() public {
@@ -411,10 +443,10 @@ contract RadioactiveAssetTrackerTest is Test {
             METADATA_URI
         );
         
-        // Cannot skip from REGISTERED to WASTE
+        // Cannot skip from REGISTERED to WASTE (via declareWaste)
         vm.prank(facility1);
-        vm.expectRevert("RadioactiveAssetTracker: invalid status transition");
-        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.WASTE);
+        vm.expectRevert("RadioactiveAssetTracker: can only mark active assets as waste");
+        tracker.declareWaste(tokenId, ACTIVITY_LEVEL);
     }
 
     function test_UpdateStatus_RegulatorCanUpdateAny() public {
@@ -504,7 +536,7 @@ contract RadioactiveAssetTrackerTest is Test {
         vm.prank(facility1);
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.ACTIVE_USE);
         vm.prank(facility1);
-        tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.WASTE);
+        tracker.declareWaste(tokenId, ACTIVITY_LEVEL);
         vm.prank(regulator);
         tracker.updateStatus(tokenId, IRadioactiveAssetTracker.AssetStatus.DISPOSED);
         

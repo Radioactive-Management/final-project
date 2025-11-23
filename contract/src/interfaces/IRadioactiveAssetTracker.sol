@@ -89,6 +89,17 @@ interface IRadioactiveAssetTracker {
     );
 
     /**
+     * @notice Emitted when asset activity level is updated
+     */
+    event ActivityLevelUpdated(
+        uint256 indexed tokenId,
+        uint256 oldActivityLevel,
+        uint256 newActivityLevel,
+        address indexed updatedBy,
+        uint256 timestamp
+    );
+
+    /**
      * @notice Emitted when asset location is updated
      */
     event LocationUpdated(
@@ -141,6 +152,13 @@ interface IRadioactiveAssetTracker {
      * @param newStatus The new status to set
      */
     function updateStatus(uint256 tokenId, AssetStatus newStatus) external;
+
+    /**
+     * @notice Declare an asset as waste and update its activity level
+     * @param tokenId The ID of the asset
+     * @param newActivityLevel The new radioactivity level in Becquerel
+     */
+    function declareWaste(uint256 tokenId, uint256 newActivityLevel) external;
 
     /**
      * @notice Update the location of an asset

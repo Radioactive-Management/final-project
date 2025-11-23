@@ -145,6 +145,7 @@ event TransferInitiated(uint256 indexed tokenId, address indexed from, address i
 event TransferConfirmed(uint256 indexed tokenId, address indexed from, address indexed to, int256 latitude, int256 longitude, uint256 timestamp);
 event StatusUpdated(uint256 indexed tokenId, AssetStatus oldStatus, AssetStatus newStatus, address indexed updatedBy, uint256 timestamp);
 event LocationUpdated(uint256 indexed tokenId, int256 latitude, int256 longitude, address indexed updatedBy, uint256 timestamp);
+event ActivityLevelUpdated(uint256 indexed tokenId, uint256 oldActivityLevel, uint256 newActivityLevel, address indexed updatedBy, uint256 timestamp);
 ```
 
 ---
@@ -304,8 +305,8 @@ function updateStatus(uint256 tokenId, AssetStatus newStatus) external
 **Validasi:**
 - Caller harus owner atau regulator
 - Transisi status harus valid (state machine)
-- Status `WASTE` hanya bisa dari `ACTIVE_USE`
-- Status `DISPOSED` hanya bisa oleh regulator/admin, hanya dari `WASTE`
+- Status `WASTE` tidak bisa via fungsi ini (gunakan `declareWaste`)
+- Status `DISPOSED` bisa oleh owner (pengelola limbah) atau regulator/admin
 
 **State Machine Transitions:**
 
@@ -313,9 +314,9 @@ function updateStatus(uint256 tokenId, AssetStatus newStatus) external
 REGISTERED → IN_TRANSIT ✓
 REGISTERED → ACTIVE_USE ✓
 IN_TRANSIT → ACTIVE_USE ✓ (via confirmTransfer)
-ACTIVE_USE → WASTE ✓
+ACTIVE_USE → WASTE ✓ (via declareWaste)
 ACTIVE_USE → IN_TRANSIT ✓
-WASTE → DISPOSED ✓ (hanya regulator)
+WASTE → DISPOSED ✓ (owner/regulator)
 WASTE → IN_TRANSIT ✓
 DISPOSED → (terminal, tidak bisa transisi)
 ```
@@ -428,7 +429,7 @@ tracker.confirmTransfer(
 // 4. Rumah Sakit menggunakan bahan hingga habis
 tracker.updateStatus(tokenId, AssetStatus.ACTIVE_USE);
 // ... setelah habis ...
-tracker.updateStatus(tokenId, AssetStatus.WASTE);
+tracker.declareWaste(tokenId, 500000); // Input sisa radiasi
 
 // 5. Pengelola limbah mengambil
 tracker.initiateTransfer(tokenId, wasteManagerAddress);
@@ -550,6 +551,18 @@ event LocationUpdated(
 ```
 **Emitted when:** Lokasi GPS aset diperbarui.
 
+### 6. `ActivityLevelUpdated`
+```solidity
+event ActivityLevelUpdated(
+    uint256 indexed tokenId,
+    uint256 oldActivityLevel,
+    uint256 newActivityLevel,
+    address indexed updatedBy,
+    uint256 timestamp
+);
+```
+**Emitted when:** Aset dideklarasikan sebagai limbah dengan update level radiasi baru.
+
 ---
 
 ## API Reference
@@ -586,6 +599,13 @@ function confirmTransfer(
 ```
 - **Access:** Penerima yang ditentukan di pending transfer
 - **Effects:** Transfer NFT, update lokasi, update status ke `ACTIVE_USE`
+
+#### `declareWaste`
+```solidity
+function declareWaste(uint256 tokenId, uint256 newActivityLevel) external
+```
+- **Access:** Owner only
+- **Effects:** Ubah status ke `WASTE`, update activity level
 
 #### `updateStatus`
 ```solidity

@@ -203,6 +203,29 @@ contract RadioactiveAssetTracker is
     }
 
     /**
+     * @notice Declare an asset as waste and update its activity level
+     * @param tokenId The ID of the asset
+     * @param newActivityLevel The new radioactivity level in Becquerel
+     */
+    function declareWaste(uint256 tokenId, uint256 newActivityLevel) external {
+        require(_assetExists(tokenId), "RadioactiveAssetTracker: asset does not exist");
+        require(ownerOf(tokenId) == msg.sender, "RadioactiveAssetTracker: not asset owner");
+        
+        AssetStatus oldStatus = _assets[tokenId].status;
+        require(
+            oldStatus == AssetStatus.ACTIVE_USE, 
+            "RadioactiveAssetTracker: can only mark active assets as waste"
+        );
+        
+        _assets[tokenId].status = AssetStatus.WASTE;
+        uint256 oldActivity = _assets[tokenId].activityLevel;
+        _assets[tokenId].activityLevel = newActivityLevel;
+        
+        emit StatusUpdated(tokenId, oldStatus, AssetStatus.WASTE, msg.sender, block.timestamp);
+        emit ActivityLevelUpdated(tokenId, oldActivity, newActivityLevel, msg.sender, block.timestamp);
+    }
+
+    /**
      * @notice Update the status of an asset
      * @param tokenId The ID of the asset
      * @param newStatus The new status to set
@@ -224,22 +247,16 @@ contract RadioactiveAssetTracker is
 
         // Special validation for WASTE status
         if (newStatus == AssetStatus.WASTE) {
-            require(
-                oldStatus == AssetStatus.ACTIVE_USE,
-                "RadioactiveAssetTracker: can only mark active assets as waste"
-            );
+            revert("RadioactiveAssetTracker: use declareWaste instead");
         }
 
-        // DISPOSED status can only be set by regulator or admin
+        // DISPOSED status can be set by owner (waste manager) or regulator/admin
         if (newStatus == AssetStatus.DISPOSED) {
-            require(
-                hasRole(REGULATOR_ROLE, msg.sender) || hasRole(ADMIN_ROLE, msg.sender),
-                "RadioactiveAssetTracker: only regulator can dispose assets"
-            );
             require(
                 oldStatus == AssetStatus.WASTE,
                 "RadioactiveAssetTracker: can only dispose waste assets"
             );
+            // Access control is handled by the general check (owner or regulator) at start of function
         }
 
         _assets[tokenId].status = newStatus;
